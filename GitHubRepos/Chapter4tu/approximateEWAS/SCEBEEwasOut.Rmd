@@ -1,0 +1,388 @@
+---
+title: "SCEBEEwas results"
+author: "Solomon Beer, University of Galway"
+date: "`r Sys.Date()`"
+output: html_document
+---
+
+```{r echo=FALSE}
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(ggpubr)
+```
+
+```{r echo=FALSE}
+output = read.csv("output.csv")
+colnames(output)[1] = c("CpG")
+write.csv(output %>% filter(p.sc.b1 < 1e-7 | p.sc.b2 < 1e-7) %>% dplyr::select(c(1:4,6:8)) %>% arrange(CpG), "SCEBEres.csv")
+
+
+(23.87046*60)*(3910/6586) # LMM time for 3910 CpG sites
+(1.30320012569427*60)*(425608/483068) # SCEBE time for 425608 CpG sites
+# ((23.87046*60)/6586)/((1.30320012569427*60)/(435485))
+((425608/3910)*850.29)/68.89122
+```
+
+```{r echo=FALSE}
+cpg.summaries = read.csv("cpg.summaries.csv")
+cpg.summaries %>% filter(CpG %in% c("cg12423338", "cg13897374", "cg13759674", "cg01907829", "cg26273150"))
+```
+
+```{r eval=FALSE, echo=FALSE}
+cpg.summaries %>% filter(!CpG %in% output$X) %>% filter(n.not.na == 822)
+cpg.summaries %>% filter(CpG %in% output$X) %>% filter(n.not.na != 822)
+cpg.summaries %>% ggplot(aes(x=n.not.na)) + geom_histogram(binwidth = 1) + theme_minimal()
+#getlist of CpG sites for analyses
+kl = cpg.summaries %>% filter(n.not.na >= 817) %>% select(CpG) %>% pull()
+
+write.csv(kl, "CpG.keep.list.csv")
+```
+
+```{r eval=FALSE, echo=FALSE}
+# obtain list of cpgs to run for the lmm
+lmm.list = output %>% filter(p.sc.b1 < 1e-3 | p.sc.b2 < 1e-3) %>% select(CpG) %>% pull()
+#lmm.list
+write.csv(lmm.list, "lmm.list.csv", row.names = F, col.names = F)
+#read.csv("lmm.list.csv")$x
+```
+
+```{r echo=FALSE}
+lmm.output = read.csv("lmm.output.csv")
+lmm.output %>% filter(cs.pval < 1e-7 | lon.pval < 1e-7)
+```
+
+```{r echo=FALSE}
+# load in manifest
+manifest = read.csv("~/Documents/PhD/ALSPAC2024/humanmethylation450_15017482_v1-2 (1).csv", skip = 7)
+manifest = manifest %>% select(IlmnID, CHR, MAPINFO, UCSC_RefGene_Name) %>% filter(IlmnID %in% output$CpG) %>% filter(CHR != "Y" & CHR != "X")
+colnames(manifest) = c("CpG", "Chr", "Pos", "Gene(s)")
+#manifest
+
+```
+
+```{r echo=FALSE}
+# join with results
+output = output %>% filter(CpG %in% manifest$CpG)
+output = output %>% left_join(manifest[,1:3], by = join_by(CpG)) %>% left_join(lmm.output[,2:10], by = join_by(CpG)) %>% mutate(Chr = as.numeric(Chr))
+
+output %>% drop_na() %>% ggplot(aes(x=cs.est, y=est.sc.b1)) +
+  geom_point(alpha=0.4) +
+  geom_abline(colour = "blue", alpha = 0.4) +
+  geom_hline(yintercept = 0) +
+  geom_vline(xintercept = 0) +
+  xlab("LMM estimate") +
+  ylab("SCEBE estimate") + 
+  labs(title = "Comparison between cross-sectional CpG effect estimates") +
+  theme_minimal()
+
+output %>% drop_na() %>% ggplot(aes(x=lon.est, y=est.sc.b2)) +
+  geom_point(alpha=0.4) +
+  geom_abline(colour = "blue", alpha = 0.4) +
+  geom_hline(yintercept = 0) +
+  geom_vline(xintercept = 0) +
+  xlab("LMM estimate") +
+  ylab("SCEBE estimate") + 
+  labs(title = "Comparison between longitudinal CpG effect estimates") +
+  theme_minimal()
+
+output %>% drop_na() %>% ggplot(aes(x=-log10(cs.pval), y=-log10(p.sc.b1))) +
+  geom_point(alpha=0.4) + 
+  geom_abline(colour = "blue", alpha = 0.4) + 
+  geom_vline(xintercept = -log10(1e-7), colour = "red", alpha = 0.4) +
+  geom_hline(yintercept = -log10(1e-7), colour = "red", alpha = 0.4) + 
+  geom_hline(yintercept = 0) +
+  geom_vline(xintercept = 0) +
+  xlab("LMM P-value") +
+  ylab("SCEBE P-value") +
+  labs(title = "Comparison between cross-sectional P-values") +
+  theme_minimal()
+
+output %>% drop_na() %>% ggplot(aes(x=-log10(lon.pval), y=-log10(p.sc.b2))) +
+  geom_point(alpha=0.4) + 
+  geom_abline(colour = "blue", alpha = 0.4) +
+  geom_vline(xintercept = -log10(1e-7), colour = "red", alpha = 0.4) +
+  geom_hline(yintercept = -log10(1e-7), colour = "red", alpha = 0.4) + 
+  geom_hline(yintercept = 0) +
+  geom_vline(xintercept = 0) +
+  xlab("LMM P-value") +
+  ylab("SCEBE P-value") +
+  labs(title = "Comparison between longitudinal P-values") +
+  theme_minimal()
+```
+
+```{r echo=FALSE}
+# manhattan
+don <- output %>% 
+  
+  # Compute chromosome size
+  group_by(Chr) %>% 
+  summarise(chr_len=max(Pos)) %>% 
+  
+  # Calculate cumulative position of each chromosome
+  mutate(tot=cumsum(as.numeric(chr_len))-chr_len) %>%
+  select(-chr_len) %>%
+  
+  # Add this info to the initial dataset
+  left_join(output, ., by=c("Chr"="Chr")) %>%
+  
+  # Add a cumulative position of each SNP
+  arrange(Chr, Pos) %>%
+  mutate( BPcum=Pos+tot)
+
+axisdf = don %>%
+  group_by(Chr) %>%
+  summarize(center=( max(BPcum) + min(BPcum) ) / 2 )
+
+ggplot(don, aes(x=BPcum, y=-log10(p.sc.b1))) +
+    
+    # Show all points
+    geom_point( aes(color=as.factor(Chr)), alpha=0.8, size=1.3) +
+    scale_color_manual(values = rep(c("grey", "skyblue"), 22 )) +
+    
+    # custom X axis:
+    scale_x_continuous( label = axisdf$Chr, breaks= axisdf$center ) +
+    scale_y_continuous(expand = c(0, 0) ) +     # remove space between plot area and x axis
+  
+    # Custom the theme:
+    theme_bw() +
+    theme( 
+      legend.position="none",
+      panel.border = element_blank(),
+      panel.grid.major.x = element_blank(),
+      panel.grid.minor.x = element_blank()
+    ) +
+  xlab("Chromosome") +
+  ylab("-log10(P)") +
+  labs(title="Cross-sectional effect at age 7 years") +
+  geom_hline(yintercept = 7, colour="red", alpha=0.6)
+
+ggplot(don, aes(x=BPcum, y=-log10(p.sc.b2))) +
+    
+    # Show all points
+    geom_point( aes(color=as.factor(Chr)), alpha=0.8, size=1.3) +
+    scale_color_manual(values = rep(c("grey", "skyblue"), 22 )) +
+    
+    # custom X axis:
+    scale_x_continuous( label = axisdf$Chr, breaks= axisdf$center ) +
+    scale_y_continuous(expand = c(0, 0) ) +     # remove space between plot area and x axis
+  
+    # Custom the theme:
+    theme_bw() +
+    theme( 
+      legend.position="none",
+      panel.border = element_blank(),
+      panel.grid.major.x = element_blank(),
+      panel.grid.minor.x = element_blank()
+    ) +
+  xlab("Chromosome") +
+  ylab("-log10(P)") +
+  labs(title="Longitudinal effect") +
+  geom_hline(yintercept = 7, colour="red", alpha=0.6)
+
+
+```
+
+```{r echo=FALSE}
+output %>% drop_na() %>% dplyr::select(c(1:4,12:13,15)) %>% filter(cs.pval < 1e-7 | p.sc.b1 < 1e-7)
+cs.hits = output %>% drop_na() %>% dplyr::select(c(1:4,12:13,15)) %>% filter(cs.pval < 1e-7 | p.sc.b1 < 1e-7) %>% dplyr::select(CpG) %>% pull()
+write.csv(output %>% drop_na() %>% dplyr::select(c(1:4,12:13,15)) %>% filter(cs.pval < 1e-7 | p.sc.b1 < 1e-7), "cs.scebe.lmm.csv", row.names = F)
+```
+
+```{r echo=FALSE}
+output %>% drop_na() %>% dplyr::select(c(1,6:8,16:17,19)) %>% filter(lon.pval < 1e-7 | p.sc.b2 < 1e-7)
+lon.hits = output %>% drop_na() %>% dplyr::select(c(1,6:8,16:17,19)) %>% filter(lon.pval < 1e-7 | p.sc.b2 < 1e-7) %>% dplyr::select(CpG) %>% pull()
+write.csv(output %>% drop_na() %>% dplyr::select(c(1,6:8,16:17,19)) %>% filter(lon.pval < 1e-7 | p.sc.b2 < 1e-7), "lon.scebe.lmm.csv", row.names = F)
+```
+
+```{r echo=FALSE}
+# gene ontology
+lookup1 = cs.hits
+
+cpg.data = read.csv("~/Downloads/humanmethylation450_15017482_v1-2.csv", skip = 7)
+
+unique.genes = cpg.data %>% filter(IlmnID %in% lookup1) %>% dplyr::select(Name, UCSC_RefGene_Name) %>% separate_rows(UCSC_RefGene_Name, sep = ";") %>%  distinct()
+
+
+unique.genes %>% arrange(match(UCSC_RefGene_Name, lookup1))
+unique.genes = unique.genes %>% dplyr::select(UCSC_RefGene_Name) %>% pull() %>% unique()
+
+library(clusterProfiler)
+library(org.Hs.eg.db)
+
+entrez_genes <- bitr(
+  geneID = unique.genes, 
+  fromType = "ALIAS", # or "SYMBOL" depending on your UCSC RefGene name
+  toType = "ENTREZID", 
+  OrgDb = org.Hs.eg.db
+)$ENTREZID
+
+genrich.out = enrichGO(entrez_genes, 
+               OrgDb = org.Hs.eg.db,
+               # keyType = 'ENSEMBL',
+               ont = "ALL",
+               pAdjustMethod = "BH",
+               pvalueCutoff = .05,
+               minGSSize = 10)
+
+p = dotplot(genrich.out)
+p
+```
+
+```{r echo=FALSE}
+lookup2 = lon.hits
+
+cpg.data = read.csv("~/Downloads/humanmethylation450_15017482_v1-2.csv", skip = 7)
+
+unique.genes = cpg.data %>% filter(IlmnID %in% lookup2) %>% dplyr::select(Name, UCSC_RefGene_Name) %>% separate_rows(UCSC_RefGene_Name, sep = ";") %>%  distinct()
+
+
+unique.genes %>% arrange(match(UCSC_RefGene_Name, lookup1))
+unique.genes = unique.genes %>% dplyr::select(UCSC_RefGene_Name) %>% pull() %>% unique()
+
+library(clusterProfiler)
+library(org.Hs.eg.db)
+
+entrez_genes <- bitr(
+  geneID = unique.genes, 
+  fromType = "ALIAS", # or "SYMBOL" depending on your UCSC RefGene name
+  toType = "ENTREZID", 
+  OrgDb = org.Hs.eg.db
+)$ENTREZID
+
+genrich.out = enrichGO(entrez_genes, 
+               OrgDb = org.Hs.eg.db,
+               # keyType = 'ENSEMBL',
+               ont = "ALL",
+               pAdjustMethod = "BH",
+               pvalueCutoff = .05,
+               minGSSize = 10)
+
+p = dotplot(genrich.out)
+p
+```
+
+```{r echo=FALSE}
+# ewascatalog
+
+ec_lookup = function(query, type = c("cpg", "loc", "region", "gene", "trait", 
+    "efo", "study"), url = "http://www.ewascatalog.org") 
+{
+    type <- match.arg(type)
+    if (type == "region") {
+        ub <- as.numeric(sub(".*-", "", sub(".*:", "", query)))
+        lb <- as.numeric(sub("-.*", "", sub(".*:", "", query)))
+        dist <- ub - lb
+        if (any(dist > 1e+07)) 
+            stop("region query can be maximum of 10mb in size")
+    }
+    else if (type == "trait") {
+        query <- gsub(" ", "+", tolower(query))
+    }
+    json_file <- paste0(url, "/api/?", type, "=", query)
+    json_data <- rjson::fromJSON(file = json_file)
+    if (length(json_data) == 0) {
+        return(NULL)
+    }
+   
+    fields = json_data$fields
+    
+    json_data$results = lapply(json_data$results, function(sublist) {
+       lapply(sublist, function(element) {
+       if (is.null(element)) NA else element
+      })
+    })
+    
+    results <- as.data.frame(matrix(unlist(json_data$results), 
+        ncol = length(fields), byrow = T), stringsAsFactors = F)
+    names(results) <- fields
+    
+    return(results)
+}
+
+ec.df = ec_lookup(cs.hits[1], "cpg")
+for(i in 8:length(cs.hits)){
+  print(i)
+  ec.df = rbind(ec.df, ec_lookup(cs.hits[i], "cpg"))
+}
+
+ec.df = ec.df %>% dplyr::select(cpg, trait, exposure, outcome, tissue, age, ethnicity, methylation_array, n, author, pmid)
+write.csv(ec.df, "cs.ewascatalog.hits.csv", row.names = F)
+
+ec.df = ec_lookup(lon.hits[1], "cpg")
+for(i in 6:length(lon.hits)){
+  print(i)
+  ec.df = rbind(ec.df, ec_lookup(lon.hits[i], "cpg"))
+}
+
+ec.df = ec.df %>% dplyr::select(cpg, trait, exposure, outcome, tissue, age, ethnicity, methylation_array, n, author, pmid)
+write.csv(ec.df, "lon.ewascatalog.hits.csv", row.names = F)
+
+
+
+# read them in and filter for DNA methylation predictor
+
+```
+
+```{r echo=FALSE}
+# read in YC.df to make summary statistics table
+YC = read.csv("YC.df.csv")
+
+YC %>% group_by(Wave, ID) %>% count() %>% arrange(desc(n))
+# first TVC
+lon.sums = YC %>% mutate(Age.years = Age.years + 7.511128) %>% group_by(Wave) %>% distinct() %>% summarise(n=n(),
+                                    mean.height = mean(Height, na.rm = T),
+                                    mean.weight = mean(Weight, na.rm = T),
+                                    mean.time = mean(Age.years, na.rm = T),
+                                    median.height = median(Height, na.rm = T),
+                                    median.weight = median(Weight, na.rm = T),
+                                    median.time = median(Age.years, na.rm = T),
+                                    sd.height = sd(Height, na.rm = T),
+                                    sd.weight = sd(Weight, na.rm = T),
+                                    sd.time = sd(Age.years, na.rm = T))
+
+write.csv(lon.sums, "sum.stats.csv")
+fixed.sums = YC %>% dplyr::select(ID, Sex) %>% distinct() %>% summarise(n=n(),
+                                                                        female = 1 - mean(Sex))
+
+write.csv()
+
+YC %>% filter(Wave == 11) %>% dplyr::select(ID) %>% pull() %>% unique() %>% length()
+#bad IDs c(4437, 17265)
+
+YC %>% filter(Wave < 11) %>% dplyr::select(ID) %>% pull() %>% unique() %>% length()
+
+library(data.table)
+check.ids = setDT(YC)[ , .SD[which.max(Height)], by = ID] %>% filter(Wave != 17) %>% dplyr::select(ID) %>% pull()
+YC %>% filter(ID %in% check.ids)
+
+c(19632)
+```
+
+```{r echo=FALSE}
+# histogram of effect estimates
+output %>% filter(est.sc.b1 < -0.5 | est.sc.b1 > 0.5) %>% ggplot(aes(x=est.sc.b1)) +
+  geom_histogram(binwidth = 0.1) +
+  # scale_y_continuous(trans='log10') +
+  theme_minimal()
+
+n.cs.cpg = output %>% filter(p.sc.b1 < 1e-4) %>% nrow()
+p3 = output %>% filter(p.sc.b1 < 1e-4) %>% ggplot(aes(x=est.sc.b1)) +
+  geom_histogram(binwidth = 0.1, fill="#00BFC4", alpha=0.8) +
+  xlab("Cross-sectional effect estimate") +
+  ylab("Count") +
+  labs(title = paste0(n.cs.cpg, " CpG sites with P-value < 1e-4")) +
+  # scale_y_continuous(trans='log10') +
+  theme_minimal()
+
+n.lon.cpg = output %>% filter(p.sc.b2 < 1e-4) %>% nrow()
+p4 = output %>% filter(p.sc.b2 < 1e-4) %>% ggplot(aes(x=est.sc.b2)) +
+  geom_histogram(binwidth = 0.01, fill="#F8766D", alpha=0.8) +
+  xlab("Longitudinal effect estimate") +
+  ylab("Count") +
+  labs(title = paste0(n.lon.cpg, " CpG sites with P-value < 1e-4")) +
+  # scale_y_continuous(trans='log10') +
+  theme_minimal()
+
+ggarrange(p3, p4, nrow = 2)
+```
