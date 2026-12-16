@@ -1,0 +1,1050 @@
+---
+title: "DMESLCMAEPIthesis"
+author: "Solomon Beer, University of Galway"
+date: "`r Sys.Date()`"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+library(dplyr)
+library(tidyr)
+library(purrr)
+library(ggplot2)
+```
+
+```{r echo=FALSE}
+# more efficent reading in of data
+f = function(x){
+  row = unname(c(x$cpg, x$selective.inference[1:5], x$maxt[1:5]))
+  return(row)
+}
+
+
+out = readRDS("SLCMA_sexphy_out_1.rds")
+
+test = map(out, f)
+res = data.frame(t(matrix(unlist(test), nrow = 11, ncol = 200000)))
+colnames(res) = c("cpg", "si.sel", "si.coef", "si.cil", "si.ciu", "si.pval", "maxt.sel", "maxt.coef", "maxt.cil", "maxt.ciu", "maxt.pval")
+
+out = readRDS("SLCMA_sexphy_out_2.rds")
+
+test = map(out, f)
+temp = data.frame(t(matrix(unlist(test), nrow = 11, ncol = 200000)))
+colnames(temp) = c("cpg", "si.sel", "si.coef", "si.cil", "si.ciu", "si.pval", "maxt.sel", "maxt.coef", "maxt.cil", "maxt.ciu", "maxt.pval")
+res = rbind(res, temp)
+
+out = readRDS("SLCMA_sexphy_out_3.rds")
+test = map(out, f)
+temp = data.frame(t(matrix(unlist(test), nrow = 11, ncol = length(test))))
+colnames(temp) = c("cpg", "si.sel", "si.coef", "si.cil", "si.ciu", "si.pval", "maxt.sel", "maxt.coef", "maxt.cil", "maxt.ciu", "maxt.pval")
+slcma.res = rbind(res, temp)
+
+slcma.res = slcma.res %>% mutate(si.sel = case_when(
+  si.sel == "sexphysabuse_18m" ~ "tx1",
+  si.sel == "sexphysabuse_30m" ~ "tx2",
+  si.sel == "sexphysabuse_42m" ~ "tx3",
+  si.sel == "sexphysabuse_57m" ~ "tx4",
+  si.sel == "sexphysabuse_69m" ~ "tx5",
+  si.sel == NA ~ NA,
+  .default = "Accumulation(tx1, tx2, tx3, tx4, tx5)"
+),
+maxt.sel = case_when(
+  maxt.sel == "sexphysabuse_18m" ~ "tx1",
+  maxt.sel == "sexphysabuse_30m" ~ "tx2",
+  maxt.sel == "sexphysabuse_42m" ~ "tx3",
+  maxt.sel == "sexphysabuse_57m" ~ "tx4",
+  maxt.sel == "sexphysabuse_69m" ~ "tx5",
+  maxt.sel == NA ~ NA,
+  .default = "Accumulation(tx1, tx2, tx3, tx4, tx5)"
+))
+```
+
+```{r echo=FALSE}
+f = function(x){
+  row = unname(c(x$cpg, x$selection, x$maxt[1:5]))
+  return(row)
+}
+
+# remove Y_resid_ for old
+out = readRDS("maxt_DME_SLCMA_sexphy_out_1_200000.rds")
+
+test = map(out, f)
+res = data.frame(t(matrix(unlist(test), nrow = 7, ncol = 200000)))
+colnames(res) = c("cpg", "selection", "maxt.sel", "coef", "lower", "upper", "pval")
+
+out = readRDS("maxt_DME_SLCMA_sexphy_out_200001_400000.rds")
+
+test = map(out, f)
+temp = data.frame(t(matrix(unlist(test), nrow = 7, ncol = 200000)))
+colnames(temp) = c("cpg", "selection", "maxt.sel", "coef", "lower", "upper", "pval")
+res = rbind(res, temp)
+
+out = readRDS("maxt_DME_SLCMA_sexphy_out_400001_plus.rds")
+test = map(out, f)
+temp = data.frame(t(matrix(unlist(test), nrow = 7, ncol = length(test))))
+colnames(temp) = c("cpg", "selection", "maxt.sel", "coef", "lower", "upper", "pval")
+dme.res = rbind(res, temp)
+```
+
+```{r echo=FALSE}
+# find DME hits to rerun with confidence intervals:
+dme.res[,c(8:11,13:16)] = sapply(dme.res[,c(8:11,13:16)], as.numeric)
+
+dme.hits.yresid = dme.res %>% filter(maxt.pval < 1e-7)
+```
+
+
+```{r echo=FALSE}
+f = function(x){
+  row = unname(c(x$cpg, names(which.max(x$selection**2)), x$dme_slcma[1:4], x$selective.inference[1:5], x$maxt[1:5]))
+  return(row)
+}
+
+# read in dme hits with confidence intervals
+out = readRDS("Y_resid_DME_SLCMA_sexphy_hits.rds")
+
+test = map(out, f)
+dme.hits = data.frame(t(matrix(unlist(test), nrow = 16, ncol = length(out))))
+colnames(dme.hits) = c("cpg", "selection", "dme.coef", "dme.cil", "dme.ciu", "dme.pval", "si.sel", "si.coef", "si.cil", "si.ciu", "si.pval", "maxt.sel", "maxt.coef", "maxt.cil", "maxt.ciu", "maxt.pval")
+
+# 155 without NAs
+dme.hits = dme.hits %>% dplyr::select(c(1,7:16)) %>% arrange(cpg)
+dme.hits[,c(3:6,8:11)] = sapply(dme.hits[,c(3:6,8:11)], as.numeric)
+dme.hits = dme.hits %>% filter(maxt.pval < 1e-7)
+
+dme.hits
+```
+
+```{r echo=FALSE}
+# compare old to new
+sum(dme.hits.yresid$cpg %in% dme.hits.old$cpg)
+sum(!dme.hits.yresid$cpg %in% dme.hits.old$cpg)
+sum(!dme.hits.old$cpg %in% dme.hits.yresid$cpg)
+
+hits.list = dme.hits.yresid$cpg
+write.csv2(hits.list, file = "yresidHits.csv", row.names = F)
+
+# below 1e-4 for SLCMA
+```
+
+```{r echo=FALSE, warning=FALSE}
+# merge dme.res with the 450k manifest file to create manhatten plot
+dme.res$cpg
+
+manifest = read.csv("humanmethylation450_15017482_v1-2 (1).csv", skip = 7)
+manifest = manifest %>% dplyr::select(IlmnID, Name, CHR, MAPINFO, UCSC_RefGene_Name) %>% filter(IlmnID %in% dme.res$cpg)
+colnames(manifest) = c("cpg", "Name", "Chr", "Pos", "Gene(s)")
+annotated.dme.res = left_join(dme.res, manifest, by = join_by(cpg)) %>% filter(Chr != "X" & Chr != "Y")
+annotated.dme.res[,c(3:6,8:11,13:16)] = sapply(annotated.dme.res[,c(3:6,8:11,13:16)], as.numeric)
+annotated.dme.res = annotated.dme.res %>% rowwise() %>% mutate(min.p = min(si.pval, maxt.pval, na.rm = T)) %>% ungroup()
+annotated.dme.res[,c(3:6,8:11,13:16,18,21)] = sapply(annotated.dme.res[,c(3:6,8:11,13:16,18,21)], as.numeric)
+
+# colour=as.factor(as.numeric(Chr) %% 2)
+
+#library(qqman)
+
+#annotated.dme.res %>% manhattan(chr="Chr", bp="Pos", p="min.p", snp="cpg", suggestiveline = FALSE, genomewideline = 7, annotatePval = 1e-12, col = c("#F8766D", "#00BFC4"))
+
+
+don <- annotated.dme.res %>% 
+  
+  # Compute chromosome size
+  group_by(Chr) %>% 
+  summarise(chr_len=max(Pos)) %>% 
+  
+  # Calculate cumulative position of each chromosome
+  mutate(tot=cumsum(as.numeric(chr_len))-chr_len) %>%
+  dplyr::select(-chr_len) %>%
+  
+  # Add this info to the initial dataset
+  left_join(annotated.dme.res, ., by=c("Chr"="Chr")) %>%
+  
+  # Add a cumulative position of each SNP
+  arrange(Chr, Pos) %>%
+  mutate( BPcum=Pos+tot)
+
+axisdf = don %>%
+  group_by(Chr) %>%
+  summarize(center=( max(BPcum) + min(BPcum) ) / 2 )
+
+si.highlight = (dme.hits %>% filter(si.pval < 1e-7))[!si.hits %in% maxt.hits,] %>% dplyr::select(cpg) %>% pull()
+maxt.highlight = (dme.hits %>% filter(maxt.pval < 1e-7))[!maxt.hits %in% si.hits,] %>% dplyr::select(cpg) %>% pull()
+
+ggplot(don, aes(x=BPcum, y=-log10(si.pval))) +
+    
+    # Show all points
+    geom_point( aes(color=as.factor(Chr)), alpha=0.8, size=1.3) +
+    scale_color_manual(values = rep(c("grey", "skyblue"), 22 )) +
+    
+    # custom X axis:
+    scale_x_continuous( label = axisdf$Chr, breaks= axisdf$center ) +
+    scale_y_continuous(expand = c(0, 0) ) +     # remove space between plot area and x axis
+  
+    # Custom the theme:
+    theme_bw() +
+    theme( 
+      legend.position="none",
+      panel.border = element_blank(),
+      panel.grid.major.x = element_blank(),
+      panel.grid.minor.x = element_blank()
+    ) +
+  xlab("Chromosome") +
+  ylab("-log10(P)") +
+  labs(title="Selective inference") +
+  geom_hline(yintercept = 7, colour="red", alpha=0.6)
+
+
+ggplot(don, aes(x=BPcum, y=-log10(maxt.pval))) +
+    
+    # Show all points
+    geom_point( aes(color=as.factor(Chr)), alpha=0.8, size=1.3) +
+    scale_color_manual(values = rep(c("grey", "skyblue"), 22)) +
+    
+    # custom X axis:
+    scale_x_continuous( label = axisdf$Chr, breaks= axisdf$center ) +
+    scale_y_continuous(expand = c(0, 0) ) +     # remove space between plot area and x axis
+  
+    # Custom the theme:
+    theme_bw() +
+    theme( 
+      legend.position="none",
+      panel.border = element_blank(),
+      panel.grid.major.x = element_blank(),
+      panel.grid.minor.x = element_blank()
+    ) +
+  xlab("Chromosome") +
+  ylab("-log10(P)") +
+  labs(title="Max-t") +
+  geom_hline(yintercept = 7, colour="red", alpha=0.6)
+
+dme.hits[,c(3:6,8:11)] = sapply(dme.hits[,c(3:6,8:11)], as.numeric)
+
+si.hits = dme.hits %>% filter(si.pval < 1e-7) %>% arrange(si.pval) %>% dplyr::select(cpg) %>% pull() 
+maxt.hits = dme.hits %>% filter(maxt.pval < 1e-7) %>% arrange(maxt.pval) %>% dplyr::select(cpg) %>% pull()
+dme.hits %>% filter(si.sel == "tx3" | maxt.sel == "tx3")
+```
+
+```{r echo=FALSE}
+# bar charts
+dme.hits %>% mutate(sig = ifelse(is.na(si.pval), "Max-t",
+                                 ifelse(is.na(maxt.pval), "Selective inference", 
+                                       ifelse(maxt.pval < 1e-7 & si.pval < 1e-7, "Both",
+                                              ifelse(si.pval < 1e-7, "Selective inference", "Max-t")))
+                                 )) %>%
+  mutate(sel = maxt.sel) %>%
+  mutate(sel = case_when(sel == "Accumulation(sexphysabuse_18m, sexphysabuse_30m, sexphysabuse_42m, sexphysabuse_57m, sexphysabuse_69m)" ~ "Accumulation",
+                         sel == "sexphysabuse_18m" ~ "0-18 months",
+                         sel == "sexphysabuse_30m" ~ "18-30 months",
+                         sel == "sexphysabuse_42m" ~ "30-42 months",
+                         sel == "sexphysabuse_57m" ~ "42-57 months",
+                         sel == "sexphysabuse_69m" ~ "57-69 months")) %>%
+  filter(sel != "Selective inference") %>%
+  group_by(sel) %>% summarise(n = n()) %>%
+  #add_row(sel = "0-18 months", n = 0) %>%
+    ggplot(aes(y = n, x = factor(sel, levels = c("0-18 months", "18-30 months", "30-42 months", "42-57 months", "57-69 months", "Accumulation")))) + 
+    geom_col(fill = "skyblue") + 
+  theme_minimal() +
+  ylab("") +
+  xlab("Hypothesis selection") +
+  labs(title="Sexual and physical abuse") +
+  guides(fill=guide_legend(title="Inference method"))
+# the methods always select the same hypo, even if one is not significant
+
+```
+
+```{r echo=FALSE}
+# plots for es and pvals between methods
+## both
+dme.hits %>% mutate(sig = ifelse(is.na(si.pval), "Max-t",
+                                 ifelse(is.na(maxt.pval), "Selective inference", 
+                                       ifelse(maxt.pval < 1e-7 & si.pval < 1e-7, "Both",
+                                              ifelse(si.pval < 1e-7, "Selective inference", "Max-t")))
+                                 )) %>%
+  mutate(sel = ifelse(is.na(si.sel), maxt.sel, si.sel)) %>%
+  mutate(sel = case_when(sel == "Accumulation(tx1, tx2, tx3, tx4, tx5)" ~ "A",
+                         sel == "tx1" ~ "X1",
+                         sel == "tx2" ~ "X2",
+                         sel == "tx3" ~ "X3",
+                         sel == "tx4" ~ "X4",
+                         sel == "tx5" ~ "X5")) %>%
+  filter(sig == "Both") %>%
+  ggplot(aes(x=maxt.coef,y=si.coef)) +
+  geom_point(alpha=0.6) +
+  geom_errorbar(aes(xmin = maxt.cil, xmax = maxt.ciu), alpha=0.4) +
+  geom_errorbar(aes(ymin = si.cil, ymax = si.ciu), alpha=0.4) +
+  geom_hline(yintercept = 0, alpha = 0.6) +
+  geom_vline(xintercept = 0, alpha = 0.6) +
+  geom_abline(colour = "red", alpha = 0.6) +
+  facet_wrap(vars(sel)) + 
+  theme_minimal() +
+  xlab("Max-t") +
+  ylab("Selective inference") +
+  labs(title = "Max-t vs Selective inference coefficients")
+
+dme.hits %>% mutate(sig = ifelse(is.na(si.pval), "Max-t",
+                                 ifelse(is.na(maxt.pval), "Selective inference", 
+                                       ifelse(maxt.pval < 1e-7 & si.pval < 1e-7, "Both",
+                                              ifelse(si.pval < 1e-7, "Selective inference", "Max-t")))
+                                 )) %>%
+  mutate(sel = ifelse(is.na(si.sel), maxt.sel, si.sel)) %>%
+  mutate(sel = case_when(sel == "Accumulation(tx1, tx2, tx3, tx4, tx5)" ~ "A",
+                         sel == "tx1" ~ "X1",
+                         sel == "tx2" ~ "X2",
+                         sel == "tx3" ~ "X3",
+                         sel == "tx4" ~ "X4",
+                         sel == "tx5" ~ "X5")) %>%
+  filter(sig == "Both") %>%
+  ggplot(aes(x=-log10(maxt.pval),y=-log10(si.pval))) +
+  geom_point() +
+  geom_abline(colour = "red", alpha = 0.6) +
+  geom_hline(yintercept = 0, alpha = 0.6) +
+  geom_vline(xintercept = 0, alpha = 0.6) +
+  facet_wrap(vars(sel)) + 
+  theme_minimal() +
+  xlab("Max-t") +
+  ylab("Selective inference") +
+  labs(title = "Max-t vs Selective inference P-values")
+```
+
+```{r echo=FALSE}
+"max-t"
+dme.hits %>% mutate(sig = ifelse(is.na(si.pval), "Max-t",
+                                 ifelse(is.na(maxt.pval), "Selective inference", 
+                                       ifelse(maxt.pval < 1e-7 & si.pval < 1e-7, "Both",
+                                              ifelse(si.pval < 1e-7, "Selective inference", "Max-t")))
+                                 )) %>%
+  mutate(sel = ifelse(is.na(si.sel), maxt.sel, si.sel)) %>%
+  mutate(sel = case_when(sel == "Accumulation(tx1, tx2, tx3, tx4, tx5)" ~ "A",
+                         sel == "tx1" ~ "X1",
+                         sel == "tx2" ~ "X2",
+                         sel == "tx3" ~ "X3",
+                         sel == "tx4" ~ "X4",
+                         sel == "tx5" ~ "X5")) %>%
+  filter(sig == "Max-t") %>%
+  ggplot(aes(x=maxt.coef,y=si.coef)) +
+  geom_point(alpha=0.6) +
+  geom_errorbar(aes(xmin = maxt.cil, xmax = maxt.ciu), alpha=0.4) +
+  geom_errorbar(aes(ymin = si.cil, ymax = si.ciu), alpha=0.4) +
+  geom_hline(yintercept = 0, alpha = 0.6) +
+  geom_vline(xintercept = 0, alpha = 0.6) +
+  geom_abline(colour = "red", alpha = 0.6) +
+  facet_wrap(vars(sel)) + 
+  theme_minimal() +
+  xlab("Max-t") +
+  ylab("Selective inference") +
+  labs(title = "Max-t vs Selective inference coefficients for Max-t only significance")
+
+dme.hits %>% mutate(sig = ifelse(is.na(si.pval), "Max-t",
+                                 ifelse(is.na(maxt.pval), "Selective inference", 
+                                       ifelse(maxt.pval < 1e-7 & si.pval < 1e-7, "Both",
+                                              ifelse(si.pval < 1e-7, "Selective inference", "Max-t")))
+                                 )) %>%
+  mutate(sel = ifelse(is.na(si.sel), maxt.sel, si.sel)) %>%
+  mutate(sel = case_when(sel == "Accumulation(tx1, tx2, tx3, tx4, tx5)" ~ "A",
+                         sel == "tx1" ~ "X1",
+                         sel == "tx2" ~ "X2",
+                         sel == "tx3" ~ "X3",
+                         sel == "tx4" ~ "X4",
+                         sel == "tx5" ~ "X5")) %>%
+  filter(sig == "Max-t") %>%
+  ggplot(aes(x=-log10(maxt.pval),y=-log10(si.pval))) +
+  geom_point() +
+  geom_abline(colour = "red", alpha = 0.6) +
+  geom_hline(yintercept = 0, alpha = 0.6) +
+  geom_vline(xintercept = 0, alpha = 0.6) +
+  facet_wrap(vars(sel)) + 
+  theme_minimal() +
+  xlab("Max-t") +
+  ylab("Selective inference") +
+  labs(title = "Max-t vs Selective inference P-values for Max-t only significance")
+```
+
+```{r echo=FALSE}
+# selective inference
+dme.hits %>% mutate(sig = ifelse(is.na(si.pval), "Max-t",
+                                 ifelse(is.na(maxt.pval), "Selective inference", 
+                                       ifelse(maxt.pval < 1e-7 & si.pval < 1e-7, "Both",
+                                              ifelse(si.pval < 1e-7, "Selective inference", "Max-t")))
+                                 )) %>%
+  mutate(sel = ifelse(is.na(si.sel), maxt.sel, si.sel)) %>%
+  mutate(sel = case_when(sel == "Accumulation(tx1, tx2, tx3, tx4, tx5)" ~ "A",
+                         sel == "tx1" ~ "X1",
+                         sel == "tx2" ~ "X2",
+                         sel == "tx3" ~ "X3",
+                         sel == "tx4" ~ "X4",
+                         sel == "tx5" ~ "X5")) %>%
+  filter(sig == "Selective inference") %>%
+  ggplot(aes(x=maxt.coef,y=si.coef)) +
+  geom_point(alpha=0.6) +
+  geom_errorbar(aes(xmin = maxt.cil, xmax = maxt.ciu), alpha=0.4) +
+  geom_errorbar(aes(ymin = si.cil, ymax = si.ciu), alpha=0.4) +
+  geom_hline(yintercept = 0, alpha = 0.6) +
+  geom_vline(xintercept = 0, alpha = 0.6) +
+  geom_abline(colour = "red", alpha = 0.6) +
+  facet_wrap(vars(sel)) + 
+  theme_minimal() +
+  xlab("Max-t") +
+  ylab("Selective inference") +
+  labs(title = "Max-t vs Selective inference coefficients for Max-t only significance")
+
+dme.hits %>% mutate(sig = ifelse(is.na(si.pval), "Max-t",
+                                 ifelse(is.na(maxt.pval), "Selective inference", 
+                                       ifelse(maxt.pval < 1e-7 & si.pval < 1e-7, "Both",
+                                              ifelse(si.pval < 1e-7, "Selective inference", "Max-t")))
+                                 )) %>%
+  mutate(sel = ifelse(is.na(si.sel), maxt.sel, si.sel)) %>%
+  mutate(sel = case_when(sel == "Accumulation(tx1, tx2, tx3, tx4, tx5)" ~ "A",
+                         sel == "tx1" ~ "X1",
+                         sel == "tx2" ~ "X2",
+                         sel == "tx3" ~ "X3",
+                         sel == "tx4" ~ "X4",
+                         sel == "tx5" ~ "X5")) %>%
+  filter(sig == "Selective inference") %>%
+  ggplot(aes(x=-log10(maxt.pval),y=-log10(si.pval))) +
+  geom_point() +
+  geom_abline(colour = "red", alpha = 0.6) +
+  geom_hline(yintercept = 0, alpha = 0.6) +
+  geom_vline(xintercept = 0, alpha = 0.6) +
+  facet_wrap(vars(sel)) + 
+  theme_minimal() +
+  xlab("Max-t") +
+  ylab("Selective inference") +
+  labs(title = "Max-t vs Selective inference P-values for Max-t only significance")
+```
+
+```{r echo=FALSE}
+# Have similar to the above, but for SLCMA vs DME SLCMA
+# Any hypothesis selection differences?
+```
+```{r echo=FALSE}
+# results table for both, max-t only and selective inference
+t1 = dme.hits %>% mutate(sig = ifelse(is.na(si.pval), "Max-t",
+                                 ifelse(is.na(maxt.pval), "Selective inference", 
+                                       ifelse(maxt.pval < 1e-7 & si.pval < 1e-7, "Both",
+                                              ifelse(si.pval < 1e-7, "Selective inference", "Max-t")))
+                                 )) %>%
+  mutate(sel = ifelse(is.na(si.sel), maxt.sel, si.sel)) %>%
+  mutate(sel = case_when(sel == "Accumulation(tx1, tx2, tx3, tx4, tx5)" ~ "A",
+                         sel == "tx1" ~ "X1",
+                         sel == "tx2" ~ "X2",
+                         sel == "tx3" ~ "X3",
+                         sel == "tx4" ~ "X4",
+                         sel == "tx5" ~ "X5")) %>%
+  filter(sig == "Both") %>%
+  select(cpg,sel,si.coef,si.cil,si.ciu,si.pval,maxt.coef,maxt.cil,maxt.ciu,maxt.pval)
+
+t2 = dme.hits %>% mutate(sig = ifelse(is.na(si.pval), "Max-t",
+                                 ifelse(is.na(maxt.pval), "Selective inference", 
+                                       ifelse(maxt.pval < 1e-7 & si.pval < 1e-7, "Both",
+                                              ifelse(si.pval < 1e-7, "Selective inference", "Max-t")))
+                                 )) %>%
+  mutate(sel = ifelse(is.na(si.sel), maxt.sel, si.sel)) %>%
+  mutate(sel = case_when(sel == "Accumulation(tx1, tx2, tx3, tx4, tx5)" ~ "A",
+                         sel == "tx1" ~ "X1",
+                         sel == "tx2" ~ "X2",
+                         sel == "tx3" ~ "X3",
+                         sel == "tx4" ~ "X4",
+                         sel == "tx5" ~ "X5")) %>%
+  filter(sig == "Max-t") %>%
+  select(cpg,sel,maxt.coef,maxt.cil,maxt.ciu,maxt.pval)
+
+t3 = dme.hits %>% mutate(sig = ifelse(is.na(si.pval), "Max-t",
+                                 ifelse(is.na(maxt.pval), "Selective inference", 
+                                       ifelse(maxt.pval < 1e-7 & si.pval < 1e-7, "Both",
+                                              ifelse(si.pval < 1e-7, "Selective inference", "Max-t")))
+                                 )) %>%
+  mutate(sel = ifelse(is.na(si.sel), maxt.sel, si.sel)) %>%
+  mutate(sel = case_when(sel == "Accumulation(tx1, tx2, tx3, tx4, tx5)" ~ "A",
+                         sel == "tx1" ~ "X1",
+                         sel == "tx2" ~ "X2",
+                         sel == "tx3" ~ "X3",
+                         sel == "tx4" ~ "X4",
+                         sel == "tx5" ~ "X5")) %>%
+  filter(sig == "Selective inference") %>%
+  select(cpg,sel,si.coef,si.cil,si.ciu,si.pval)
+
+write.csv(t1,"bothRes.csv", row.names = F)
+write.csv(t2,"maxTRes.csv", row.names = F)
+write.csv(t3,"SiRes.csv", row.names = F)
+
+dme.hits %>% mutate(sig = ifelse(is.na(si.pval), "Max-t",
+                                 ifelse(is.na(maxt.pval), "Selective inference", 
+                                       ifelse(maxt.pval < 1e-7 & si.pval < 1e-7, "Both",
+                                              ifelse(si.pval < 1e-7, "Selective inference", "Max-t")))
+                                 )) %>%
+  mutate(sel = ifelse(is.na(si.sel), maxt.sel, si.sel)) %>%
+  mutate(sel = case_when(sel == "Accumulation(tx1, tx2, tx3, tx4, tx5)" ~ "A",
+                         sel == "tx1" ~ "X1",
+                         sel == "tx2" ~ "X2",
+                         sel == "tx3" ~ "X3",
+                         sel == "tx4" ~ "X4",
+                         sel == "tx5" ~ "X5")) %>%
+  filter(sig != "Selective inference") %>%
+  group_by(sel) %>% summarise(n=n())
+```
+
+```{r echo=FALSE}
+# downstream analyses
+# maxt
+lookup1 = maxt.hits
+
+cpg.data = read.csv("~/Downloads/humanmethylation450_15017482_v1-2.csv", skip = 7)
+
+unique.genes = cpg.data %>% filter(IlmnID %in% lookup1) %>% dplyr::select(Name, UCSC_RefGene_Name) %>% separate_rows(UCSC_RefGene_Name, sep = ";") %>%  distinct()
+
+
+unique.genes %>% arrange(match(UCSC_RefGene_Name, lookup1))
+unique.genes = unique.genes %>% dplyr::select(UCSC_RefGene_Name) %>% pull() %>% unique()
+
+library(clusterProfiler)
+library(org.Hs.eg.db)
+
+entrez_genes <- bitr(
+  geneID = unique.genes, 
+  fromType = "ALIAS", # or "SYMBOL" depending on your UCSC RefGene name
+  toType = "ENTREZID", 
+  OrgDb = org.Hs.eg.db
+)$ENTREZID
+
+genrich.out = enrichGO(entrez_genes, 
+               OrgDb = org.Hs.eg.db,
+               # keyType = 'ENSEMBL',
+               ont = "ALL",
+               pAdjustMethod = "BH",
+               pvalueCutoff = .05,
+               minGSSize = 10)
+
+p = dotplot(genrich.out)
+p
+```
+
+```{r echo=FALSE}
+# maxt
+lookup2 = si.hits
+
+cpg.data = read.csv("~/Downloads/humanmethylation450_15017482_v1-2.csv", skip = 7)
+
+unique.genes = cpg.data %>% filter(IlmnID %in% lookup2) %>% dplyr::select(Name, UCSC_RefGene_Name) %>% separate_rows(UCSC_RefGene_Name, sep = ";") %>%  distinct()
+
+
+unique.genes %>% arrange(match(UCSC_RefGene_Name, lookup2))
+unique.genes = unique.genes %>% dplyr::select(UCSC_RefGene_Name) %>% pull() %>% unique()
+
+library(clusterProfiler)
+library(org.Hs.eg.db)
+
+entrez_genes <- bitr(
+  geneID = unique.genes, 
+  fromType = "ALIAS", # or "SYMBOL" depending on your UCSC RefGene name
+  toType = "ENTREZID", 
+  OrgDb = org.Hs.eg.db
+)$ENTREZID
+
+genrich.out = enrichGO(entrez_genes, 
+               OrgDb = org.Hs.eg.db,
+               # keyType = 'ENSEMBL',
+               ont = "ALL",
+               pAdjustMethod = "BH",
+               pvalueCutoff = .05,
+               minGSSize = 10)
+
+p = dotplot(genrich.out)
+p
+```
+
+```{r echo=FALSE}
+# maxt
+lookup3 = maxt.hits[maxt.hits %in% si.hits]
+
+cpg.data = read.csv("~/Downloads/humanmethylation450_15017482_v1-2.csv", skip = 7)
+
+unique.genes = cpg.data %>% filter(IlmnID %in% lookup3) %>% dplyr::select(Name, UCSC_RefGene_Name) %>% separate_rows(UCSC_RefGene_Name, sep = ";") %>%  distinct()
+
+
+unique.genes %>% arrange(match(UCSC_RefGene_Name, lookup3))
+unique.genes = unique.genes %>% dplyr::select(UCSC_RefGene_Name) %>% pull() %>% unique()
+
+library(clusterProfiler)
+library(org.Hs.eg.db)
+
+entrez_genes <- bitr(
+  geneID = unique.genes, 
+  fromType = "ALIAS", # or "SYMBOL" depending on your UCSC RefGene name
+  toType = "ENTREZID", 
+  OrgDb = org.Hs.eg.db
+)$ENTREZID
+
+genrich.out = enrichGO(entrez_genes, 
+               OrgDb = org.Hs.eg.db,
+               # keyType = 'ENSEMBL',
+               ont = "ALL",
+               pAdjustMethod = "BH",
+               pvalueCutoff = .05,
+               minGSSize = 10)
+
+p = dotplot(genrich.out)
+p
+```
+
+```{r echo=FALSE}
+# ewas catalog
+ec_lookup = function(query, type = c("cpg", "loc", "region", "gene", "trait", 
+    "efo", "study"), url = "http://www.ewascatalog.org") 
+{
+    type <- match.arg(type)
+    if (type == "region") {
+        ub <- as.numeric(sub(".*-", "", sub(".*:", "", query)))
+        lb <- as.numeric(sub("-.*", "", sub(".*:", "", query)))
+        dist <- ub - lb
+        if (any(dist > 1e+07)) 
+            stop("region query can be maximum of 10mb in size")
+    }
+    else if (type == "trait") {
+        query <- gsub(" ", "+", tolower(query))
+    }
+    json_file <- paste0(url, "/api/?", type, "=", query)
+    json_data <- rjson::fromJSON(file = json_file)
+    if (length(json_data) == 0) {
+        return(NULL)
+    }
+   
+    fields = json_data$fields
+    
+    json_data$results = lapply(json_data$results, function(sublist) {
+       lapply(sublist, function(element) {
+       if (is.null(element)) NA else element
+      })
+    })
+    
+    results <- as.data.frame(matrix(unlist(json_data$results), 
+        ncol = length(fields), byrow = T), stringsAsFactors = F)
+    names(results) <- fields
+    
+    return(results)
+}
+
+ec.df = ec_lookup(maxt.hits[1], "cpg")
+for(i in 133:length(maxt.hits)){
+  print(i)
+  ec.df = rbind(ec.df, ec_lookup(maxt.hits[i], "cpg"))
+}
+
+ec.df = ec.df %>% dplyr::select(cpg, trait, exposure, outcome, tissue, age, ethnicity, methylation_array, n, author, pmid)
+write.csv(ec.df, "maxt.ewascatalog.hits.csv", row.names = F)
+
+ec.df %>% filter(grepl("DNA",exposure))
+
+#### 
+ec.df2 = ec_lookup(si.hits[1], "cpg")
+for(i in 102:length(si.hits)){
+  print(i)
+  ec.df2 = rbind(ec.df2, ec_lookup(si.hits[i], "cpg"))
+}
+
+ec.df2 = ec.df2 %>% dplyr::select(cpg, trait, exposure, outcome, tissue, age, ethnicity, methylation_array, n, author, pmid)
+write.csv(ec.df2, "si.ewascatalog.hits.csv", row.names = F)
+
+ec.df2 %>% filter(grepl("DNA",exposure))
+
+## ewas catalog DNAm as predictors 
+maxt.dnam = ec.df[!ec.df$cpg %in% ec.df2$cpg,] %>% filter(grepl("DNA",exposure)) %>% unique()
+si.dnam = ec.df2[!ec.df2$cpg %in% ec.df$cpg,] %>% filter(grepl("DNA",exposure)) %>% unique()
+both.dnam = ec.df[ec.df$cpg %in% ec.df2$cpg,] %>% filter(grepl("DNA",exposure)) %>% unique()
+
+write.csv(maxt.dnam, "maxt.dnam.exposure.csv", row.names = F)
+write.csv(si.dnam, "si.dnam.exposure.csv", row.names = F)
+write.csv(both.dnam, "both.dnam.exposure.csv", row.names = F)
+
+length(unique(c(maxt.dnam$cpg, si.dnam$cpg, both.dnam$cpg)))
+length(unique(c(ec.df$cpg, ec.df2$cpg)))
+```
+
+```{r echo=FALSE}
+## also investigate conditional analyses?
+## cpg is not predictor
+## so would need to residualise out correlated cpg sites from the outcome
+## future work / limitations
+
+annotated.dme.res %>% filter(maxt.pval < 1e-7) %>% arrange(Chr,Pos)
+```
+
+```{r echo=FALSE}
+# summary table and box plots for sexphy variables
+sexphy.in = read.csv("sexphy_exp.csv")[,-18]
+sum.stats = sexphy.in %>% pivot_longer(!cidB2758) %>% group_by(name) %>% summarise(n = n(),
+                                                                       mean = mean(value),
+                                                                       median = median(value),
+                                                                       sd = sd(value),
+                                                                       min = min(value),
+                                                                       max = max(value))
+
+sum.stats = sum.stats[-c(15:16),]
+sum.stats
+
+write.csv(sum.stats, file = "ARIESsumstats.csv", row.names = F)
+
+sexphy.in %>% pivot_longer(!cidB2758) %>% filter(!name %in% c("sexphysabuse_81m", "sexphysabuse_8y")) %>% mutate(vtype = rep(c("X","X","X","X","X","C","C","C","C","C","C1","C0","C0","C0"), 613)) %>%
+  mutate(ctype = rep(c("X","X","X","X","X","Maternal psychopathology (EPDS)","Maternal psychopathology (EPDS)","Maternal psychopathology (EPDS)","Maternal psychopathology (EPDS)","Maternal psychopathology (EPDS)","C1","Maternal birth age (years)","Parity","Birth weight (kg)"), 613)) %>% 
+  filter(vtype != "X" & vtype != "C1") %>% 
+  ggplot(aes(y = value, group = name, fill = ctype)) +
+  geom_boxplot() +
+  theme_minimal() + 
+  facet_wrap(vars(vtype), scales = "free_y", ) + 
+  theme(strip.text.x.bottom = element_blank(), legend.title = element_blank()) +
+  ylab("")
+```
+
+```{r echo=FALSE}
+# comparison between SLCMA and DME SLCMA
+slcma.res[,c(3:6,8,11)] = sapply(slcma.res[,c(3:6,8,11)], as.numeric)
+slcma.hits = slcma.res %>% filter(maxt.pval < 1e-7)
+dme.hits = dme.hits %>% filter(maxt.pval < 1e-7)
+
+
+length(slcma.hits$cpg)
+sum(slcma.hits$cpg %in% dme.hits$cpg)
+sum(!slcma.hits$cpg %in% dme.hits$cpg)
+sum(!dme.hits$cpg %in% slcma.hits$cpg)
+
+hits.to.plot = unique(c(dme.hits$cpg, slcma.hits$cpg))
+
+gg_color_hue <- function(n) {
+  hues = seq(15, 375, length = n + 1)
+  hcl(h = hues, l = 65, c = 100)[1:n]
+}
+
+topl = left_join(slcma.res %>% filter(cpg %in% hits.to.plot), dme.res %>% filter(cpg %in% hits.to.plot), by = join_by(cpg)) %>% filter(maxt.sel.x == maxt.sel.y) %>% ggplot(aes(x = maxt.coef.x, y = as.numeric(maxt.coef.y), colour = maxt.sel.x)) +
+  geom_point() + geom_abline(alpha = 0.6) +
+  geom_hline(yintercept = 0, alpha = 0.6) +
+  geom_vline(xintercept = 0, alpha = 0.6) + 
+  theme_minimal() +
+  scale_color_manual(labels = c("Accumulation", "X1 critical period", "X2 critical period", "X3 critical period", "X4 critical period", "X5 critical period"), values = gg_color_hue(6)) +
+  guides(colour=guide_legend(title="Selection")) +
+  xlab("Effect estimate (DME SLCMA)") +
+  ylab("Effect estimate (SLCMA)") +
+  labs(title = "Effect estimate comparison")
+
+bottoml = left_join(slcma.res %>% filter(cpg %in% hits.to.plot), dme.res %>% filter(cpg %in% hits.to.plot), by = join_by(cpg)) %>% filter(maxt.sel.x == maxt.sel.y) %>% ggplot(aes(x = -log10(maxt.pval.x), y = -log10(as.numeric(maxt.pval.y)), colour = maxt.sel.x)) +
+  geom_point() + geom_abline(alpha = 0.6) +
+  geom_hline(yintercept = 0, alpha = 0.6) +
+  geom_vline(xintercept = 0, alpha = 0.6) + 
+  geom_vline(xintercept = -log10(1e-7), colour = "red", alpha = 0.6) +
+  geom_hline(yintercept = -log10(1e-7), colour = "red", alpha = 0.6) + theme_minimal() +
+  scale_color_manual(labels = c("Accumulation", "X1 critical period", "X2 critical period", "X3 critical period", "X4 critical period", "X5 critical period"), values = gg_color_hue(6)) +
+  guides(colour=guide_legend(title="Selection")) +
+  xlab("-log10 P-values (DME SLCMA)") +
+  ylab("-log10 P-values (SLCMA)") +
+  labs(title = "P-value comparison")
+
+topr = left_join(slcma.res %>% filter(cpg %in% hits.to.plot), dme.res %>% filter(cpg %in% hits.to.plot), by = join_by(cpg)) %>% filter(si.sel.x == si.sel.y) %>% ggplot(aes(x = si.coef.x, y = as.numeric(si.coef.y), colour = si.sel.x)) +
+  geom_point() + geom_abline(alpha = 0.6) +
+  geom_hline(yintercept = 0, alpha = 0.6) +
+  geom_vline(xintercept = 0, alpha = 0.6) + 
+  theme_minimal() +
+  scale_color_manual(labels = c("Accumulation", "X1 critical period", "X2 critical period", "X3 critical period", "X4 critical period", "X5 critical period"), values = gg_color_hue(6)) +
+  guides(colour=guide_legend(title="Selection")) +
+  xlab("DME SLCMA") +
+  ylab("SLCMA") +
+  labs(title = "Effect estimate")
+
+bottomr = left_join(slcma.res %>% filter(cpg %in% hits.to.plot), dme.res %>% filter(cpg %in% hits.to.plot), by = join_by(cpg)) %>% filter(si.sel.x == si.sel.y) %>% ggplot(aes(x = -log10(si.pval.x), y = -log10(as.numeric(si.pval.y)), colour = si.sel.x)) +
+  geom_point() + geom_abline(alpha = 0.6) +
+  geom_hline(yintercept = 0, alpha = 0.6) +
+  geom_vline(xintercept = 0, alpha = 0.6) + 
+  geom_vline(xintercept = -log10(1e-7), colour = "red", alpha = 0.6) + theme_minimal() +
+  scale_color_manual(labels = c("Accumulation", "X1 critical period", "X2 critical period", "X3 critical period", "X4 critical period", "X5 critical period"), values = gg_color_hue(6)) +
+  guides(colour=guide_legend(title="Selection")) +
+  xlab("DME SLCMA") +
+  ylab("SLCMA") +
+  labs(title = "P-value")
+
+library(ggpubr)
+
+ggarrange(topl, topr, ncol = 2, labels = c("A", "B"), common.legend = T, legend = "bottom")
+ggarrange(bottoml, bottomr, ncol = 2, labels = c("A", "B"), common.legend = T, legend = "bottom")
+
+left_join(slcma.res, dme.res, by = join_by(cpg)) %>% filter() %>% ggplot(aes(x = maxt.coef.x, y = as.numeric(maxt.coef.y))) + geom_point() + theme_minimal()
+```
+
+
+```{r echo=FALSE}
+results.table = dme.hits %>% filter(maxt.pval < 1e-7) %>% dplyr::select(c(1,7:11))
+colnames(results.table) = c("CpG", "Selection", "Effect estimate", "95% CI lower", "95% CI upper", "P-value")
+results.table = results.table %>% mutate(Selection = case_when(Selection == "Accumulation(tx1, tx2, tx3, tx4, tx5)" ~ "Accumulation",
+                         Selection == "tx1" ~ "0-18 months",
+                         Selection == "tx2" ~ "18-30 months",
+                         Selection == "tx3" ~ "30-42 months",
+                         Selection == "tx4" ~ "42-57 months",
+                         Selection == "tx5" ~ "57-69 months"))
+
+write.csv(results.table, "maxt.hits.csv", row.names = F)
+```
+
+```{r echo=FALSE}
+# cpg sites in hannum
+c(
+  "cg20822990",
+  "cg22512670",
+  "cg25410668",
+  "cg04400972",
+  "cg16054275",
+  "cg10501210",
+  "cg09809672",
+  "ch.2.30415474F",
+  "cg22158769",
+  "cg02085953",
+  "cg06639320",
+  "cg22454769",
+  "cg24079702",
+  "cg23606718",
+  "cg22016779",
+  "cg04474832",
+  "cg03607117",
+  "cg07553761",
+  "cg00481951",
+  "cg25478614",
+  "cg25428494",
+  "cg02650266",
+  "cg08234504",
+  "cg23500537",
+  "cg20052760",
+  "cg16867657",
+  "cg22736354",
+  "cg06493994",
+  "cg06685111",
+  "cg00486113",
+  "cg13001142",
+  "cg20426994",
+  "cg14361627",
+  "cg08097417",
+  "cg07955995",
+  "cg22285878",
+  "cg03473532",
+  "cg08540945",
+  "cg07927379",
+  "cg16419235",
+  "cg07583137",
+  "cg22796704",
+  "cg19935065",
+  "cg23091758",
+  "cg23744638",
+  "cg04940570",
+  "cg11067179",
+  "cg22213242",
+  "cg06419846",
+  "cg02046143",
+  "cg00748589",
+  "cg19722847",
+  "cg18473521",
+  "cg01528542",
+  "ch.13.39564907R",
+  "cg03032497",
+  "cg04875128",
+  "cg21296230",
+  "cg09651136",
+  "cg03399905",
+  "cg04416734",
+  "cg07082267",
+  "cg14692377",
+  "cg06874016",
+  "cg21139312",
+  "cg02867102",
+  "cg19283806",
+  "cg14556683",
+  "cg07547549",
+  "cg05442902",
+  "cg08415592"
+) %in% dme.hits.yresid$cpg#dme.hits$cpg
+
+```
+
+```{r echo=FALSE}
+library(dplyr)
+library(ggplot2)
+library(ggdag)
+# Intro figure
+coords.df = data.frame(x = c(1,2,3,4,5), 
+                       y = c(1,0,0,0,1),
+                       name = c("C", "X1", "X2", "X3", "Y"))
+
+p1 = dagify(Y ~ X3,
+       Y ~ X2,
+       Y ~ X1,
+       Y ~ C,
+       X3 ~ X2,
+       X2 ~ X1,
+       X1 ~ C,
+       coords = coords.df) %>% 
+  ggplot(aes(x = x, y = y, xend = xend, yend = yend)) +
+  geom_dag_edges() +
+  geom_dag_point(colour = c(6,3,3,3,5)) +
+  geom_dag_text() +
+  theme_dag()
+
+p2 = dagify(Y ~ X3,
+       Y ~ X2,
+       Y ~ X1,
+       Y ~ C,
+       X3 ~ X2,
+       X2 ~ X1,
+       X1 ~ C,
+       coords = coords.df) %>% 
+  ggplot(aes(x = x, y = y, xend = xend, yend = yend)) +
+  geom_dag_edges(edge_alpha=c(rep(0,100),rep(0,100),rep(0,100),rep(0.4,100),rep(0,100),rep(0,100),rep(0,100)),
+                 edge_width=c(rep(0,100),rep(0,100),rep(0,100),rep(1,100),rep(0,100),rep(0,100),rep(0,100))) +
+  geom_dag_point(colour = c(6,3,3,3,5)) +
+  geom_dag_text() +
+  theme_dag()
+
+p3 = dagify(Y ~ X3,
+       Y ~ X2,
+       Y ~ X1,
+       Y ~ C,
+       X3 ~ X2,
+       X2 ~ X1,
+       X1 ~ C,
+       coords = coords.df) %>% 
+  ggplot(aes(x = x, y = y, xend = xend, yend = yend)) +
+  geom_dag_edges(edge_alpha=c(rep(0,100),rep(0,100),rep(0,100),rep(0.4,100),rep(0,100),rep(0.4,100),rep(0.4,100)),
+                 edge_width=c(rep(0,100),rep(0,100),rep(0,100),rep(1,100),rep(0,100),rep(1,100),rep(1,100))) +
+  geom_dag_point(colour = c(6,3,3,3,5)) +
+  geom_dag_text() +
+  theme_dag()
+
+p4 = dagify(Y ~ X3,
+       Y ~ X2,
+       Y ~ X1,
+       Y ~ C,
+       X3 ~ X2,
+       X2 ~ X1,
+       X1 ~ C,
+       coords = coords.df) %>% 
+  ggplot(aes(x = x, y = y, xend = xend, yend = yend)) +
+  geom_dag_edges(edge_alpha=c(rep(0,100),rep(0,100),rep(0,100),rep(0.4,100),rep(0,100),rep(0,100),rep(0.4,100)),
+                 edge_width=c(rep(0,100),rep(0,100),rep(0,100),rep(1,100),rep(0,100),rep(1,100),rep(1,100))) +
+  geom_dag_point(colour = c(6,3,3,3,5)) +
+  geom_dag_text() +
+  theme_dag()
+
+p5 = dagify(Y ~ X3,
+       Y ~ X2,
+       Y ~ X1,
+       Y ~ C,
+       X3 ~ X2,
+       X2 ~ X1,
+       X1 ~ C,
+       coords = coords.df) %>% 
+  ggplot(aes(x = x, y = y, xend = xend, yend = yend)) +
+  geom_dag_edges(edge_alpha=c(rep(0,100),rep(0,100),rep(0,100),rep(0.4,100),rep(0,100),rep(1,100),rep(0.4,100)),
+                 edge_width=c(rep(0,100),rep(0,100),rep(0,100),rep(1,100),rep(0,100),rep(3,100),rep(1,100))) +
+  geom_dag_point(colour = c(6,3,3,3,5)) +
+  geom_dag_text() +
+  theme_dag()
+
+p6 = dagify(Y ~ X3,
+       Y ~ X2,
+       Y ~ X1,
+       Y ~ C,
+       X3 ~ X2,
+       X2 ~ X1,
+       X1 ~ C,
+       coords = coords.df) %>% 
+  ggplot(aes(x = x, y = y, xend = xend, yend = yend)) +
+  geom_dag_edges(edge_alpha=c(rep(0,100),rep(0,100),rep(0,100),rep(0.4,100),rep(0,100),rep(0.7,100),rep(1,100)),
+                 edge_width=c(rep(0,100),rep(0,100),rep(0,100),rep(1,100),rep(0,100),rep(2,100),rep(3,100))) +
+  geom_dag_point(colour = c(6,3,3,3,5)) +
+  geom_dag_text() +
+  theme_dag()
+
+library(ggpubr)
+
+p = ggarrange(p1,p2,p3,p4,p5,p6, ncol = 2, nrow = 3, labels = c("A", "B", "C", "D", "E", "F", "G"))
+ggsave("introDAGS.png", p, width = 210, height = 297, units = "mm")
+```
+
+```{r echo=FALSE}
+library(ggdag)
+library(ggplot2)
+library(ggpubr)
+library(dplyr)
+
+# chapter 2 correlation structures
+# Correlation structures
+coords.df.cor = data.frame(name = c("x1", "x2", "x3", "c1", "c2", "c3"),
+                       x = c(1,5,9,3,7,11),
+                       y = c(2,2,2,3,3,3))
+
+s21 = dagify(
+  c3 ~ c2 + x3,
+  c2 ~ c1 + x2,
+  c1 ~ x1,
+  x3 ~ c2 + x2,
+  x2 ~ c1 + x1,
+  coords = coords.df.cor
+) %>%
+  ggplot(aes(x = x, y = y, xend = xend, yend = yend)) +
+  geom_dag_edges(edge_alpha = 0.8, edge_width = c(rep(0.2,100),rep(2,100),rep(0.2,100),
+                                                  rep(2,100),rep(0.2,100),rep(0.2,100),
+                                                  rep(0.2,100),rep(0.2,100),rep(0.2,100))) +
+  geom_dag_point() +
+  geom_dag_text() +
+  theme_dag() +
+  theme(legend.position = "none") +
+  scale_alpha(range = c(0, 1))
+
+s22 = dagify(
+  c3 ~ c2 + x3,
+  c2 ~ c1 + x2,
+  c1 ~ x1,
+  x3 ~ c2 + x2,
+  x2 ~ c1 + x1,
+  coords = coords.df.cor
+) %>%
+  ggplot(aes(x = x, y = y, xend = xend, yend = yend)) +
+  geom_dag_edges(edge_alpha = 0.8, edge_width = c(rep(0.2,100),rep(0.2,100),rep(0.2,100),
+                                                  rep(0.2,100),rep(2,100),rep(0.2,100),
+                                                  rep(2,100),rep(0.2,100),rep(2,100))) +
+  geom_dag_point() +
+  geom_dag_text() +
+  theme_dag() +
+  theme(legend.position = "none") +
+  scale_alpha(range = c(0, 1))
+
+s23 = dagify(
+  c3 ~ c2 + x3,
+  c2 ~ c1 + x2,
+  c1 ~ x1,
+  x3 ~ c2 + x2,
+  x2 ~ c1 + x1,
+  coords = coords.df.cor
+) %>%
+  ggplot(aes(x = x, y = y, xend = xend, yend = yend)) +
+  geom_dag_edges(edge_alpha = 0.8, edge_width = c(rep(0.2,100),rep(0.8,100),rep(0.2,100),
+                                                  rep(1.6,100),rep(0.4,100),rep(0.2,100),
+                                                  rep(1.2,100),rep(0.2,100),rep(2.2,100))) +
+  geom_dag_point() +
+  geom_dag_text() +
+  theme_dag() +
+  theme(legend.position = "none") +
+  scale_alpha(range = c(0, 1))
+
+s24 = dagify(
+  c3 ~ c2 + x3,
+  c2 ~ c1 + x2,
+  c1 ~ x1,
+  x3 ~ c2 + x2,
+  x2 ~ c1 + x1,
+  coords = coords.df.cor
+) %>%
+  ggplot(aes(x = x, y = y, xend = xend, yend = yend)) +
+  geom_dag_edges(edge_alpha = 0.8, edge_width = c(rep(0.2,100),rep(1.6,100),rep(0.2,100),
+                                                  rep(0.8,100),rep(2.2,100),rep(0.2,100),
+                                                  rep(1.2,100),rep(0.2,100),rep(0.4,100))) +
+  geom_dag_point() +
+  geom_dag_text() +
+  theme_dag() +
+  theme(legend.position = "none") +
+  scale_alpha(range = c(0, 1))
+
+ggarrange(s21,s22,s23,s24, nrow = 2, ncol = 2, labels = c("A","B","C","D"))
+```
