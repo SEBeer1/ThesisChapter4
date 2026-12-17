@@ -33,7 +33,7 @@ nonlin_one_iteration = function(i, path.to.simFolder, path.to.outfolder, save.na
   mod1 = quadratic_mod1(phenoData)
   
   lmm.out = lmm_function1.nonlin(phenoData, SNP.matrix, colnames(SNP.matrix))
-  gallop.out = gallop_function1(phenoData, SNP.matrix, colnames(SNP.matrix), mod1 = mod1)
+  gallop.out = gallop_function1_nonlin(phenoData, SNP.matrix, colnames(SNP.matrix), mod1 = mod1)
   scebe.out = scebe_function1(phenoData, SNP.matrix, colnames(SNP.matrix), mod1 = mod1)
   
   out.df = rbind(lmm.out$output, gallop.out$output, scebe.out$output)
@@ -72,8 +72,8 @@ add_nonlinear_time_interaction = function(data, es, order=2, xshift=2, yshift=0)
 }
 
 pt.simFolder = "/depot/socgen/data/solomon_beer/uploadFolder/"
-pt.outFolder = "/depot/socgen/data/solomon_beer/uploadFolder/sf10nonlin/"
-sn = "nonlinIteration"
+pt.outFolder = "/depot/socgen/data/solomon_beer/uploadFolder/updat_sf10nonlin/"
+sn = "updated_nonlinIteration"
 
 st = Sys.time()
 
